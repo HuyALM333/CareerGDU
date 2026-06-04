@@ -6,9 +6,10 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useAuth } from "@/lib/auth-context"
-import { FileText, Calendar, Building } from "lucide-react"
+import { FileText, Calendar, Building, XCircle } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { useToast } from "@/hooks/use-toast"
+import { hasCV } from "@/lib/utils"
 
 interface Application {
   _id: string
@@ -23,7 +24,11 @@ interface Application {
   email: string
   phone: string
   coverLetter: string
-  cvOriginalName: string
+  cvOriginalName?: string
+  cvUrl?: string
+  cvBase64?: string
+  cvName?: string
+  cvType?: string
   status: string
 
   appliedAt: string
@@ -181,15 +186,22 @@ export default function MyApplicationsPage() {
                     </TableCell>
 
                     <TableCell>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-blue-600 p-0"
-                        onClick={() => handleViewCV(app)}
-                      >
-                        <FileText className="h-4 w-4 mr-1" />
-                        {app.cvOriginalName || "Xem CV"}
-                      </Button>
+                      {hasCV(app) ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-blue-600 p-0"
+                          onClick={() => handleViewCV(app)}
+                        >
+                          <FileText className="h-4 w-4 mr-1" />
+                          {app.cvOriginalName || "Xem CV"}
+                        </Button>
+                      ) : (
+                        <div className="flex items-center gap-1.5 text-sm text-gray-400">
+                          <XCircle className="h-3.5 w-3.5" />
+                          <span>Không có CV</span>
+                        </div>
+                      )}
                     </TableCell>
 
                     <TableCell>

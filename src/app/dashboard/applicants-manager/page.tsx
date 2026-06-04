@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
+import { hasCV } from "@/lib/utils"
 
 interface Application {
     id: string
@@ -280,7 +281,9 @@ function ManageApplicationsContent() {
         }
     }
 
-    const hasCV = selectedApp?.cvBase64 || selectedApp?.cvUrl
+    const hasCV = (app: Application) => {
+        return !!(app.cvBase64 || app.cvUrl || app.cvOriginalName || app.cvName)
+    }
 
     const handleViewDetails = (app: Application) => {
         setSelectedApp(app)
@@ -548,15 +551,22 @@ function ManageApplicationsContent() {
                                                     </div>
                                                 </TableCell>
                                                 <TableCell>
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        className="text-blue-600 hover:text-blue-800 hover:bg-blue-50"
-                                                        onClick={() => handleViewCV(app)}
-                                                    >
-                                                        <FileText className="h-4 w-4 mr-1" />
-                                                        Xem CV
-                                                    </Button>
+                                                    {hasCV(app) ? (
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            className="text-blue-600 hover:text-blue-800 hover:bg-blue-50"
+                                                            onClick={() => handleViewCV(app)}
+                                                        >
+                                                            <FileText className="h-4 w-4 mr-1" />
+                                                            Xem CV
+                                                        </Button>
+                                                    ) : (
+                                                        <div className="flex items-center gap-1.5 text-sm text-gray-400">
+                                                            <XCircle className="h-3.5 w-3.5" />
+                                                            <span>Không có CV</span>
+                                                        </div>
+                                                    )}
                                                 </TableCell>
                                                 <TableCell>
                                                     <Select
@@ -714,12 +724,12 @@ function ManageApplicationsContent() {
                                         <RotateCcw className="h-3 w-3 mr-1" />
                                         Tải lại
                                     </Button>
-                                ) : (
+                                ) : selectedApp && hasCV(selectedApp) ? (
                                     <Button variant="outline" size="sm" onClick={() => selectedApp && handleViewCV(selectedApp)} className="h-8 border-blue-200 text-blue-600 hover:bg-blue-50">
                                         <FileText className="h-3 w-3 mr-1" />
                                         Xem CV
                                     </Button>
-                                )}
+                                ) : null}
                                 <Button
                                     variant="ghost"
                                     size="sm"
@@ -739,7 +749,7 @@ function ManageApplicationsContent() {
                                 <div className="absolute inset-0 flex items-center justify-center">
                                     <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
                                 </div>
-                            ) : !hasCV ? (
+                            ) : selectedApp && !hasCV(selectedApp) ? (
                                 <div className="absolute inset-0 flex items-center justify-center text-gray-500 flex-col gap-2">
                                     <FileText className="h-10 w-10 text-gray-300" />
                                     <span>Ứng viên chưa nộp CV</span>
