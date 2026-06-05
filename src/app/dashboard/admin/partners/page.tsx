@@ -48,6 +48,7 @@ export default function PartnerManagementPage() {
 
     const [editDialogOpen, setEditDialogOpen] = useState(false)
     const [editingPartner, setEditingPartner] = useState<any>(null)
+    const [benefitsInput, setBenefitsInput] = useState("")
 
     useEffect(() => {
         fetchPartners()
@@ -119,6 +120,12 @@ export default function PartnerManagementPage() {
             return
         }
 
+        // Convert benefits raw string to array at save time
+        const benefitsArray = benefitsInput
+            .split(",")
+            .map(b => b.trim())
+            .filter(b => b !== "")
+
         try {
             const isNew = !editingPartner._id
             const url = isNew ? '/api/admin/partners' : `/api/admin/partners/${editingPartner._id}`
@@ -127,7 +134,7 @@ export default function PartnerManagementPage() {
             const response = await fetch(url, {
                 method,
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(editingPartner)
+                body: JSON.stringify({ ...editingPartner, benefits: benefitsArray })
             })
             const data = await response.json()
 
@@ -190,6 +197,7 @@ export default function PartnerManagementPage() {
                             website: "",
                             benefits: []
                         })
+                        setBenefitsInput("")
                         setEditDialogOpen(true)
                     }} className="w-full sm:w-auto text-xs sm:text-sm">
                         <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4 mr-1 sm:mr-2" />
@@ -272,6 +280,7 @@ export default function PartnerManagementPage() {
                                                     <div className="flex items-center justify-end gap-1">
                                                         <Button variant="ghost" size="icon" className="text-blue-600 hover:bg-blue-50" onClick={() => {
                                                             setEditingPartner(p)
+                                                            setBenefitsInput(Array.isArray(p.benefits) ? p.benefits.join(", ") : "")
                                                             setEditDialogOpen(true)
                                                         }}>
                                                             <Edit className="h-4 w-4" />
@@ -319,6 +328,7 @@ export default function PartnerManagementPage() {
                                             <div className="flex gap-1 shrink-0">
                                                 <Button variant="ghost" size="icon" className="h-9 w-9 text-blue-600 bg-blue-50/50 hover:bg-blue-50" onClick={() => {
                                                     setEditingPartner(p)
+                                                    setBenefitsInput(Array.isArray(p.benefits) ? p.benefits.join(", ") : "")
                                                     setEditDialogOpen(true)
                                                 }}>
                                                     <Edit className="h-4.5 w-4.5" />
@@ -369,7 +379,10 @@ export default function PartnerManagementPage() {
             </Dialog>
 
             {/* Edit/Add Partner Dialog */}
-            <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+            <Dialog open={editDialogOpen} onOpenChange={(open) => {
+                if (!open) setBenefitsInput("")
+                setEditDialogOpen(open)
+            }}>
                 <DialogContent className="max-w-2xl w-[95vw] sm:w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 rounded-2xl sm:rounded-xl">
                     <DialogHeader>
                         <DialogTitle>{editingPartner?._id ? "Chỉnh sửa đối tác" : "Thêm đối tác mới"}</DialogTitle>
@@ -445,17 +458,17 @@ export default function PartnerManagementPage() {
                         <div className="space-y-2">
                             <Label>Phúc lợi (ngăn cách bằng dấu phẩy)</Label>
                             <Input
-                                value={Array.isArray(editingPartner?.benefits) ? editingPartner.benefits.join(", ") : ""}
-                                onChange={(e) => setEditingPartner({
-                                    ...editingPartner,
-                                    benefits: e.target.value.split(",").map(b => b.trim()).filter(b => b !== "")
-                                })}
+                                value={benefitsInput}
+                                onChange={(e) => setBenefitsInput(e.target.value)}
                                 placeholder="VD: Lương thưởng, Bảo hiểm, Đào tạo"
                             />
                         </div>
                     </div>
                     <DialogFooter>
-                        <Button variant="outline" onClick={() => setEditDialogOpen(false)}>Hủy</Button>
+                        <Button variant="outline" onClick={() => {
+                            setBenefitsInput("")
+                            setEditDialogOpen(false)
+                        }}>Hủy</Button>
                         <Button onClick={handleSavePartner}>Lưu thông tin</Button>
                     </DialogFooter>
                 </DialogContent>
