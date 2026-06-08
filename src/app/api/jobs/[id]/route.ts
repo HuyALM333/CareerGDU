@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import prisma from "@/database/prisma"
 import { revalidatePath } from "next/cache"
+import { saveBase64Image } from "@/lib/storage"
 
 // DELETE /api/jobs/[id]
 export async function DELETE(
@@ -37,8 +38,8 @@ export async function PATCH(
         const { id } = params
         const body = await req.json()
 
-        // Filter fields to safeguard
-        const { _id, creatorId, id: bodyId, ...updateFields } = body
+        // Filter safeguard fields
+        const { _id, creatorId: bodyCreatorId, id: bodyId, ...updateFields } = body
 
         // Lấy thông tin job cũ để biết creatorId và status cũ
         const currentJob = await prisma.job.findUnique({
@@ -51,14 +52,43 @@ export async function PATCH(
 
         const updateData: any = {}
 
-        if (updateFields.title !== undefined) updateData.title = updateFields.title
-        if (updateFields.company !== undefined) updateData.company = updateFields.company
-        if (updateFields.description !== undefined) updateData.description = updateFields.description
+        // --- String fields ---
+        const stringFields = [
+            "title", "company", "description", "location", "type", "field",
+            "experience", "education", "salary", "website", "documentName",
+            "logoFit", "deadline"
+        ]
+        for (const f of stringFields) {
+            if (updateFields[f] !== undefined) {
+                updateData[f] = updateFields[f]
+            }
+        }
 
+        // --- Numeric fields ---
+        if (updateFields.salaryMin !== undefined) {
+            const num = Number(updateFields.salaryMin)
+            updateData.salaryMin = isNaN(num) ? null : num
+        }
+        if (updateFields.salaryMax !== undefined) {
+            const num = Number(updateFields.salaryMax)
+            updateData.salaryMax = isNaN(num) ? null : num
+        }
+        if (updateFields.quantity !== undefined) {
+            updateData.quantity = Number(updateFields.quantity)
+        }
+
+        // --- Boolean fields ---
+        if (updateFields.isNegotiable !== undefined) {
+            updateData.isNegotiable = updateFields.isNegotiable
+        }
+
+        // --- JSON array fields ---
         if (updateFields.requirements !== undefined) {
             updateData.requirements = Array.isArray(updateFields.requirements)
                 ? updateFields.requirements
-                : []
+                : typeof updateFields.requirements === 'string'
+                    ? updateFields.requirements.split('\n').filter((line: string) => line.trim() !== "")
+                    : []
         }
 
         if (updateFields.benefits !== undefined) {
@@ -67,16 +97,21 @@ export async function PATCH(
                 : []
         }
 
-        if (updateFields.salaryMin !== undefined) {
-            const num = Number(updateFields.salaryMin)
-            updateData.salaryMin = isNaN(num) ? null : num
+        if (updateFields.detailedBenefits !== undefined) {
+            updateData.detailedBenefits = Array.isArray(updateFields.detailedBenefits)
+                ? updateFields.detailedBenefits
+                : typeof updateFields.detailedBenefits === 'string'
+                    ? updateFields.detailedBenefits.split('\n').filter((line: string) => line.trim() !== "")
+                    : []
         }
 
-        if (updateFields.salaryMax !== undefined) {
-            const num = Number(updateFields.salaryMax)
-            updateData.salaryMax = isNaN(num) ? null : num
+        if (updateFields.relatedMajors !== undefined) {
+            updateData.relatedMajors = Array.isArray(updateFields.relatedMajors)
+                ? updateFields.relatedMajors
+                : []
         }
 
+        // --- Status & admin fields ---
         if (updateFields.status !== undefined) {
             updateData.status = updateFields.status
         }
@@ -85,23 +120,67 @@ export async function PATCH(
             updateData.adminFeedback = updateFields.adminFeedback
         }
 
+        // --- Contact fields ---
+        if (updateFields.contactEmail !== undefined) {
+            updateData.contactEmail = updateFields.contactEmail || null
+        }
+        if (updateFields.contactPhone !== undefined) {
+            updateData.contactPhone = updateFields.contactPhone || null
+        }
+
+        // --- Logo (base64) ---
+        if (updateFields.logo !== undefined) {
+            if (typeof updateFields.logo === 'string' && updateFields.logo.startsWith('data:')) {
+                const logoUrl = await saveBase64Image(updateFields.logo, "logos")
+                if (logoUrl) {
+                    updateData.logo = logoUrl
+                }
+            } else if (typeof updateFields.logo === 'string') {
+                updateData.logo = updateFields.logo
+            }
+        }
+
+        // --- Document (base64) ---
         if (updateFields.documentUrl !== undefined) {
             if (
                 typeof updateFields.documentUrl === "string" &&
                 updateFields.documentUrl.startsWith("data:")
             ) {
-                updateData.documentUrl = null
+                const uploaded = await saveBase64Image(updateFields.documentUrl, "documents")
+                if (uploaded) {
+                    updateData.documentUrl = uploaded
+                }
             } else if (typeof updateFields.documentUrl === "string") {
                 updateData.documentUrl = updateFields.documentUrl
             }
         }
 
-        // If job is being activated or renewed, refresh the postedAt date
+        // --- Auto status sync: if deadline is updated to a future date and current status is 'expired'/'closed', re-activate ---
+        const newDeadline = updateData.deadline
+        const isDeadlineUpdated = newDeadline !== undefined
+        const now = new Date()
+        const startOfToday = new Date(now.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }) + 'T00:00:00+07:00')
+
+        if (isDeadlineUpdated && newDeadline && newDeadline !== "Vô thời hạn") {
+            // Parse deadline string (expected format: YYYY-MM-DD)
+            const deadlineDate = new Date(newDeadline + 'T23:59:59+07:00')
+            if (!isNaN(deadlineDate.getTime()) && deadlineDate >= startOfToday) {
+                // Deadline is in the future → reactivate if job was expired/closed
+                if (currentJob.status === 'expired' || currentJob.status === 'closed') {
+                    updateData.status = 'active'
+                    updateData.postedAt = new Date()
+                }
+            }
+        }
+
+        // If job is being activated or renewed via explicit status change, refresh postedAt
         if (
             updateData.status === 'active' &&
             currentJob.status !== 'active'
         ) {
-            updateData.postedAt = new Date()
+            if (!updateData.postedAt) {
+                updateData.postedAt = new Date()
+            }
         }
 
         await prisma.job.update({
@@ -120,7 +199,7 @@ export async function PATCH(
                     message = `Tin tuyển dụng "${currentJob.title}" của bạn đã được phê duyệt và hiển thị công khai.`
                 } else if (updateData.status === 'rejected') {
                     title = "Tin tuyển dụng cần chỉnh sửa"
-                    const reason = updateData.rejectionReason || body.rejectionReason
+                    const reason = updateData.adminFeedback || body.rejectionReason
                     if (reason) {
                         message = `Tin tuyển dụng "${currentJob.title}" cần chỉnh sửa thêm. Lý do: ${reason}`
                     } else {
