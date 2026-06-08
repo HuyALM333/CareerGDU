@@ -40,6 +40,7 @@ export type Job = {
     unlimitedQuantity?: boolean
     contactEmail?: string
     contactPhone?: string
+    creatorId?: string
 }
 
 // Helpers for labeling

@@ -238,6 +238,18 @@ export default function EditJobPage({ params }: { params: { id: string } }) {
                 if (data.success && data.data) {
                     const job = data.data
 
+                    // 🔒 Permission check: Admin cannot edit jobs created by Employer
+                    const currentUserId = user?.id || user?._id
+                    if (user?.role === 'admin' && job.creatorId && currentUserId && job.creatorId !== currentUserId) {
+                        toast({
+                            title: "Không có quyền chỉnh sửa",
+                            description: "Bạn không thể chỉnh sửa nội dung tin tuyển dụng của nhà tuyển dụng.",
+                            variant: "destructive",
+                        })
+                        router.push("/dashboard/jobs")
+                        return
+                    }
+
                     form.reset({
                         title: job.title,
                         company: job.company,
@@ -318,41 +330,41 @@ export default function EditJobPage({ params }: { params: { id: string } }) {
             // Format data logic same as POST
             let salaryString = ""
 
-// ✅ chỉ khi tick mới là thỏa thuận
-if (normalizedValues.isNegotiable) {
-    salaryString = "Thỏa thuận"
-} else {
-    const min = normalizedValues.salaryMin || 0
-    const max = normalizedValues.salaryMax || 0
+            // ✅ chỉ khi tick mới là thỏa thuận
+            if (normalizedValues.isNegotiable) {
+                salaryString = "Thỏa thuận"
+            } else {
+                const min = normalizedValues.salaryMin || 0
+                const max = normalizedValues.salaryMax || 0
 
-    // ❗ nếu user KHÔNG nhập gì → lỗi
-    if (!min && !max) {
-        throw new Error("Vui lòng nhập mức lương hoặc chọn 'Thỏa thuận'")
-    }
+                // ❗ nếu user KHÔNG nhập gì → lỗi
+                if (!min && !max) {
+                    throw new Error("Vui lòng nhập mức lương hoặc chọn 'Thỏa thuận'")
+                }
 
-    if (normalizedValues.type === "part-time") {
-        if (min && max) {
-            salaryString = `${min.toLocaleString()} - ${max.toLocaleString()} VNĐ/giờ`
-        } else if (min) {
-            salaryString = `Từ ${min.toLocaleString()} VNĐ/giờ`
-        } else if (max) {
-            salaryString = `Đến ${max.toLocaleString()} VNĐ/giờ`
-        }
-    } else {
-        const formatMoney = (val: number) => {
-            if (val >= 1000000) return `${(val / 1000000).toLocaleString()} triệu`
-            return `${val.toLocaleString()} VNĐ`
-        }
+                if (normalizedValues.type === "part-time") {
+                    if (min && max) {
+                        salaryString = `${min.toLocaleString()} - ${max.toLocaleString()} VNĐ/giờ`
+                    } else if (min) {
+                        salaryString = `Từ ${min.toLocaleString()} VNĐ/giờ`
+                    } else if (max) {
+                        salaryString = `Đến ${max.toLocaleString()} VNĐ/giờ`
+                    }
+                } else {
+                    const formatMoney = (val: number) => {
+                        if (val >= 1000000) return `${(val / 1000000).toLocaleString()} triệu`
+                        return `${val.toLocaleString()} VNĐ`
+                    }
 
-        if (min && max) {
-            salaryString = `${formatMoney(min)} - ${formatMoney(max)}/tháng`
-        } else if (min) {
-            salaryString = `Từ ${formatMoney(min)}/tháng`
-        } else if (max) {
-            salaryString = `Đến ${formatMoney(max)}/tháng`
-        }
-    }
-}
+                    if (min && max) {
+                        salaryString = `${formatMoney(min)} - ${formatMoney(max)}/tháng`
+                    } else if (min) {
+                        salaryString = `Từ ${formatMoney(min)}/tháng`
+                    } else if (max) {
+                        salaryString = `Đến ${formatMoney(max)}/tháng`
+                    }
+                }
+            }
 
             const requirementsList = normalizedValues.requirements.split('\n').filter(line => line.trim() !== "")
             const detailedBenefitsList = normalizedValues.detailedBenefits ? normalizedValues.detailedBenefits.split('\n').filter(line => line.trim() !== "") : []
@@ -381,6 +393,8 @@ if (normalizedValues.isNegotiable) {
                 requirements: requirementsList,
                 detailedBenefits: detailedBenefitsList,
                 logo: logoBase64,
+                requesterId: user?.id || user?._id,
+                requesterRole: user?.role,
             }
 
             const response = await fetch(`/api/jobs/${params.id}`, {
@@ -925,8 +939,8 @@ if (normalizedValues.isNegotiable) {
 
                             <div className="space-y-4">
                                 <FormLabel className="text-base font-semibold">
-  Ngành học liên quan <span className="text-red-500">*</span>
-</FormLabel>
+                                    Ngành học liên quan <span className="text-red-500">*</span>
+                                </FormLabel>
                                 <FormField
                                     control={form.control}
                                     name="relatedMajors"

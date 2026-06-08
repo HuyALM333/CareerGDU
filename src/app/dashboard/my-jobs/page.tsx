@@ -177,7 +177,9 @@ export default function MyJobsPage() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     deadline: newDeadline,
-                    status: 'active' // Reactivate if it was closed
+                    status: 'active', // Reactivate if it was closed
+                    requesterId: user?.id || user?._id,
+                    requesterRole: user?.role,
                 })
             })
             const data = await response.json()

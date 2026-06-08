@@ -38,7 +38,7 @@ export async function PATCH(
         const body = await req.json()
 
         // Filter fields to safeguard
-        const { _id, creatorId, id: bodyId, ...updateFields } = body
+        const { _id, creatorId, id: bodyId, requesterId, requesterRole, ...updateFields } = body
 
         // Lấy thông tin job cũ để biết creatorId và status cũ
         const currentJob = await prisma.job.findUnique({
@@ -47,6 +47,18 @@ export async function PATCH(
 
         if (!currentJob) {
             return NextResponse.json({ error: "Job not found" }, { status: 404 })
+        }
+
+        // 🔒 Permission: Admin cannot edit jobs created by Employer
+        if (
+            requesterRole === 'admin' &&
+            requesterId &&
+            currentJob.creatorId !== requesterId
+        ) {
+            return NextResponse.json(
+                { error: "Bạn không có quyền chỉnh sửa nội dung tin tuyển dụng của nhà tuyển dụng." },
+                { status: 403 }
+            )
         }
 
         const updateData: any = {}

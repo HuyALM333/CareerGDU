@@ -42,6 +42,17 @@ export default function AdminJobsPage() {
     const { toast } = useToast()
     const router = useRouter()
 
+    // Delete confirmation modal state
+    const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+    const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null)
+    const [isDeleting, setIsDeleting] = useState(false)
+
+    // Check if job was created by the current admin (not by an employer)
+    const isAdminOwnedJob = (job: Job): boolean => {
+        const adminId = user?.id || user?._id
+        return !!adminId && job.creatorId === adminId
+    }
+
     // Fetch full job details for preview (includes description, requirements, benefits)
     const openJobPreview = async (jobId: string) => {
         setPreviewLoading(true)
@@ -146,10 +157,16 @@ export default function AdminJobsPage() {
     }
 
     const handleDelete = async (id: string) => {
-        if (!confirm("Bạn có chắc chắn muốn xóa tin tuyển dụng này không? Hành động này không thể hoàn tác.")) return
+        setDeleteTargetId(id)
+        setDeleteDialogOpen(true)
+    }
 
+    const confirmDelete = async () => {
+        if (!deleteTargetId) return
+
+        setIsDeleting(true)
         try {
-            const response = await fetch(`/api/jobs/${id}`, {
+            const response = await fetch(`/api/jobs/${deleteTargetId}`, {
                 method: 'DELETE'
             })
             const data = await response.json()
@@ -159,7 +176,7 @@ export default function AdminJobsPage() {
                     title: "Xóa thành công",
                     description: "Tin tuyển dụng đã được xóa khỏi hệ thống.",
                 })
-                setJobs(prev => prev.filter(job => job._id !== id))
+                setJobs(prev => prev.filter(job => job._id !== deleteTargetId))
             } else {
                 throw new Error(data.error)
             }
@@ -169,6 +186,10 @@ export default function AdminJobsPage() {
                 description: "Không thể xóa tin tuyển dụng.",
                 variant: "destructive"
             })
+        } finally {
+            setIsDeleting(false)
+            setDeleteDialogOpen(false)
+            setDeleteTargetId(null)
         }
     }
 
@@ -258,9 +279,9 @@ export default function AdminJobsPage() {
                                             <TableCell>{job.salary}</TableCell>
                                             <TableCell>{getStatusBadge(job)}</TableCell>
                                             <TableCell className="text-center">
-                                                <div className="flex justify-center items-center">
-                                                    {/* Slot 1: Eye icon */}
-                                                    <div className="flex items-center gap-1 mr-2 border-r pr-2 border-gray-100">
+                                                <div className="flex justify-center items-center gap-1">
+                                                    {/* Slot 1: View / Edit icons */}
+                                                    <div className="flex items-center justify-center gap-1 min-w-[72px] border-r pr-2 border-gray-100">
                                                         <Button
                                                             size="sm"
                                                             variant="ghost"
@@ -270,19 +291,23 @@ export default function AdminJobsPage() {
                                                         >
                                                             <Eye className="h-4.5 w-4.5" />
                                                         </Button>
-                                                        <Button
-                                                            size="sm"
-                                                            variant="ghost"
-                                                            className="h-9 w-9 p-0 text-amber-600 hover:text-amber-800 hover:bg-amber-50"
-                                                            onClick={() => router.push(`/dashboard/jobs/${job._id}/edit`)}
-                                                            title="Chỉnh sửa"
-                                                        >
-                                                            <Pencil className="h-4 w-4" />
-                                                        </Button>
+                                                        {isAdminOwnedJob(job) ? (
+                                                            <Button
+                                                                size="sm"
+                                                                variant="ghost"
+                                                                className="h-9 w-9 p-0 text-amber-600 hover:text-amber-800 hover:bg-amber-50"
+                                                                onClick={() => router.push(`/dashboard/jobs/${job._id}/edit`)}
+                                                                title="Chỉnh sửa"
+                                                            >
+                                                                <Pencil className="h-4 w-4" />
+                                                            </Button>
+                                                        ) : (
+                                                            <div className="w-9" />
+                                                        )}
                                                     </div>
 
                                                     {/* Slot 2: Action buttons */}
-                                                    <div className="w-[100px] flex justify-center">
+                                                    <div className="flex items-center justify-center min-w-[100px]">
                                                         {job.status === 'pending' && (
                                                             <div className="flex items-center gap-1">
                                                                 <Button
@@ -363,51 +388,59 @@ export default function AdminJobsPage() {
                                         </div>
 
                                         <div className="flex items-center justify-between pt-1">
-                                            <div className="flex items-center gap-2">
+                                            <div className="flex items-center justify-center gap-1 min-w-[72px]">
                                                 <Button
-                                                    variant="outline"
                                                     size="sm"
-                                                    className="h-9 px-3 text-blue-600 font-bold"
+                                                    variant="ghost"
+                                                    className="h-9 w-9 p-0 text-blue-600 hover:text-blue-800 hover:bg-blue-50"
                                                     onClick={() => openJobPreview(job._id)}
+                                                    title="Xem chi tiết"
                                                 >
-                                                    <Eye className="h-4 w-4" />
+                                                    <Eye className="h-4.5 w-4.5" />
                                                 </Button>
-                                                <Button
-                                                    variant="outline"
-                                                    size="sm"
-                                                    className="h-9 px-3 text-amber-600 font-bold"
-                                                    onClick={() => router.push(`/dashboard/jobs/${job._id}/edit`)}
-                                                >
-                                                    <Pencil className="h-4 w-4" />
-                                                </Button>
+                                                {isAdminOwnedJob(job) ? (
+                                                    <Button
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        className="h-9 w-9 p-0 text-amber-600 hover:text-amber-800 hover:bg-amber-50"
+                                                        onClick={() => router.push(`/dashboard/jobs/${job._id}/edit`)}
+                                                        title="Chỉnh sửa"
+                                                    >
+                                                        <Pencil className="h-4 w-4" />
+                                                    </Button>
+                                                ) : (
+                                                    <div className="w-9" />
+                                                )}
                                             </div>
 
-                                            <div className="flex items-center gap-2">
+                                            <div className="flex items-center justify-center min-w-[100px]">
                                                 {job.status === 'pending' && (
-                                                    <>
+                                                    <div className="flex items-center gap-1">
                                                         <Button
                                                             size="sm"
-                                                            className="bg-green-600 hover:bg-green-700 h-9 px-4 font-bold"
+                                                            className="bg-green-600 hover:bg-green-700 h-8 w-8 p-0"
                                                             onClick={() => handleStatusUpdate(job._id, "active")}
+                                                            title="Duyệt bài"
                                                         >
-                                                            <Check className="h-4 w-4 mr-1.5" /> Duyệt
+                                                            <Check className="h-4 w-4" />
                                                         </Button>
                                                         <Button
                                                             size="sm"
                                                             variant="destructive"
-                                                            className="h-9 w-9 p-0"
+                                                            className="h-8 w-8 p-0"
                                                             onClick={() => openRejectDialog(job._id)}
+                                                            title="Từ chối"
                                                         >
                                                             <X className="h-4 w-4" />
                                                         </Button>
-                                                    </>
+                                                    </div>
                                                 )}
 
                                                 {job.status === 'active' && (
                                                     <Button
                                                         size="sm"
                                                         variant="outline"
-                                                        className="h-9 px-4 text-red-600 border-red-200 font-bold"
+                                                        className="h-8 px-3 text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700 hover:border-red-300 text-xs"
                                                         onClick={() => openRejectDialog(job._id)}
                                                     >
                                                         Gỡ bài
@@ -418,10 +451,11 @@ export default function AdminJobsPage() {
                                                     <Button
                                                         size="sm"
                                                         variant="ghost"
-                                                        className="h-9 px-4 text-red-500 font-medium"
+                                                        className="h-9 w-9 p-0 text-gray-400 hover:text-red-600 hover:bg-red-50"
                                                         onClick={() => handleDelete(job._id)}
+                                                        title="Xóa vĩnh viễn"
                                                     >
-                                                        <Trash2 className="h-4 w-4 mr-1.5" /> Xóa
+                                                        <Trash2 className="h-4.5 w-4.5" />
                                                     </Button>
                                                 )}
                                             </div>
@@ -465,6 +499,44 @@ export default function AdminJobsPage() {
                             disabled={!feedback.trim()}
                         >
                             Xác nhận từ chối
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Xác nhận xóa</DialogTitle>
+                        <DialogDescription>
+                            Bạn có chắc chắn muốn xóa tin tuyển dụng này không?
+                            Hành động này <span className="font-bold text-red-500">không thể hoàn tác</span>.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter className="gap-2">
+                        <Button
+                            variant="outline"
+                            onClick={() => {
+                                setDeleteDialogOpen(false)
+                                setDeleteTargetId(null)
+                            }}
+                            disabled={isDeleting}
+                        >
+                            Hủy
+                        </Button>
+                        <Button
+                            variant="destructive"
+                            onClick={confirmDelete}
+                            disabled={isDeleting}
+                        >
+                            {isDeleting ? (
+                                <>
+                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                    Đang xóa...
+                                </>
+                            ) : (
+                                "Xóa"
+                            )}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
