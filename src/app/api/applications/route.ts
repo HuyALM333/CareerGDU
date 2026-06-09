@@ -315,19 +315,8 @@ export async function GET(request: Request) {
     }
   }
     else {
-      // Student: lấy theo userId (FIX ISSUE 3)
-      const currentUser = await prisma.user.findUnique({
-        where: { id: userId }
-      })
-
-      if (!currentUser) {
-        return NextResponse.json({ success: true, data: [] })
-      }
-
-      where.OR = [
-        { userId: userId },                 // ✅ FIX CHÍNH
-        { email: currentUser.email }        // fallback
-      ]
+      // Student: lấy theo userId từ session (KHÔNG dùng email fallback)
+      where.userId = userId
     }
 
     // ===== FILTER THEO JOB =====

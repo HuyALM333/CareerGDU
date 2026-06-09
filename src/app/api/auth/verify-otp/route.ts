@@ -153,6 +153,15 @@ export async function POST(request: Request) {
         }
 
         const { password: _, ...userNoPassword } = finalizedUser
+
+        // 🔐 Tạo session cookie để đăng nhập tự động sau khi xác minh
+        try {
+            const { createSession } = await import("@/lib/session")
+            await createSession(finalizedUser.id, finalizedUser.role)
+        } catch (sessionErr) {
+            console.error("Failed to create session after verification:", sessionErr)
+        }
+
         return NextResponse.json({
             success: true,
             message: "Xác minh thành công",
